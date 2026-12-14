@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Banner — Turn-Based Tactics</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #3a2c4d 0%, #1c1626 55%, #100c18 100%);
+    color: #f0e6d2; min-height: 100vh; padding: 14px 18px 20px;
+    user-select: none;
+  }
+  header { display: flex; align-items: baseline; gap: 18px; max-width: 1220px; margin: 0 auto 8px; }
+  h1 { font-size: 34px; letter-spacing: 3px; color: #ffd98a; text-shadow: 0 2px 0 #7a4a12, 0 4px 14px rgba(0,0,0,.6); }
+  h1 .flame { color: #ff8a3c; }
+  .tagline { font-style: italic; color: #c9b896; font-size: 15px; }
+  .roundbox { margin-left: auto; text-align: right; }
+  #roundLabel { font-size: 20px; color: #ffd98a; letter-spacing: 1px; }
+  #phaseLabel { font-size: 14px; color: #a8d8ff; }
+  #phaseLabel.enemy { color: #ff9a8a; }
+
+  #turnOrder {
+    max-width: 1220px; margin: 0 auto 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    background: rgba(20,14,30,.75); border: 1px solid #5a4632; border-radius: 10px; padding: 7px 12px;
+  }
+  #turnOrder .label { font-size: 12px; letter-spacing: 2px; color: #c9b896; margin-right: 4px; white-space: nowrap; }
+  .chip {
+    display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border-radius: 20px;
+    border: 2px solid transparent; font-size: 13px; background: rgba(255,255,255,.06); white-space: nowrap;
+  }
+  .chip .dot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: bold; color: #fff; }
+  .chip.player .dot { background: #2f6fd0; } .chip.enemy .dot { background: #c23b2e; }
+  .chip.current { border-color: #ffd98a; background: rgba(255,217,138,.16); box-shadow: 0 0 12px rgba(255,190,80,.45); }
+  .chip.done { opacity: .38; } .chip.dead { opacity: .25; text-decoration: line-through; }
+  .chip .spd { color: #c9b896; font-size: 11px; }
+
+  main { display: flex; gap: 14px; max-width: 1220px; margin: 0 auto; align-items: flex-start; }
+  #boardWrap { position: relative; border: 3px solid #5a4632; border-radius: 12px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.65); flex: none; }
+  canvas { display: block; cursor: pointer; }
+  #banner {
+    position: absolute; inset: 0; display: none; place-items: center; text-align: center;
+    background: rgba(12,8,20,.55); backdrop-filter: blur(1px);
+  }
+  #banner.show { display: grid; }
+  #banner .big { font-size: 58px; letter-spacing: 6px; color: #ffd98a; text-shadow: 0 3px 0 #7a4a12, 0 8px 30px #000; }
+  #banner .sub { font-size: 19px; color: #f0e6d2; margin-top: 8px; font-style: italic; }
+  #banner button { margin-top: 20px; }
+
+  aside { flex: 1; min-width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: linear-gradient(160deg, rgba(46,34,58,.92), rgba(28,20,40,.92)); border: 1px solid #5a4632; border-radius: 12px; padding: 12px 14px; }
+  .card h2 { font-size: 13px; letter-spacing: 3px; color: #c9b896; margin-bottom: 8px; }
+  #unitCard .name { font-size: 23px; color: #ffd98a; }
+  #unitCard .cls { font-size: 14px; color: #a8d8ff; font-style: italic; }
+  #unitCard.enemy .cls { color: #ff9a8a; }
+  .hpbar { height: 14px; background: #241a30; border: 1px solid #5a4632; border-radius: 7px; overflow: hidden; margin: 8px 0 4px; position: relative; }
+  .hpbar .fill { height: 100%; background: linear-gradient(90deg, #57c84e, #a8e063); transition: width .35s; }
+  .hpbar .fill.low { background: linear-gradient(90deg, #d84a35, #ff9a5c); }
+  .hptext { font-size: 13px; color: #e8dcc0; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 9px; text-align: center; }
+  .stats div { background: rgba(255,255,255,.05); border-radius: 8px; padding: 5px 2px; }
+  .stats b { display: block; font-size: 18px; color: #fff; }
+  .stats span { font-size: 10px; letter-spacing: 1px; color: #c9b896; }
+  #forecast { display: none; border-color: #a86a2a; }
+  #forecast.show { display: block; }
+  #forecast .vs { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+  #forecast .dmg { color: #ff9a5c; font-weight: bold; font-size: 20px; }
+  #forecast .note { font-size: 13px; color: #c9b896; margin-top: 5px; font-style: italic; }
+  .btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    font-family: inherit; font-size: 15px; letter-spacing: 1px; cursor: pointer;
+    background: linear-gradient(180deg, #8a5a24, #6b4214); color: #ffe9bd;
+    border: 1px solid #c9974f; border-radius: 9px; padding: 9px 16px;
+    box-shadow: 0 3px 0 #3d2608, 0 6px 14px rgba(0,0,0,.4);
+  }
+  button:hover:not(:disabled) { filter: brightness(1.15); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: linear-gradient(180deg, #2f6fd0, #1d4c94); border-color: #7db4f2; color: #eaf4ff; box-shadow: 0 3px 0 #102c56, 0 6px 14px rgba(0,0,0,.4); }
+  #log { height: 168px; overflow-y: auto; font-size: 13.5px; line-height: 1.55; color: #e0d2b2; }
+  #log .hit { color: #ffb08a; } #log .heal { color: #a8e063; } #log .sys { color: #a8d8ff; font-style: italic; }
+  #log .kill { color: #ffd98a; font-weight: bold; }
+  .help { font-size: 13px; line-height: 1.6; color: #c9b896; }
+  .help b { color: #f0e6d2; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: #c9b896; margin-top: 6px; }
+  .sw { display: inline-block; width: 13px; height: 13px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid rgba(0,0,0,.5); }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="flame">◆</span> EMBER BANNER</h1>
+  <div class="tagline">Five banners against the Ashen Host — hold the ford, break their warlord.</div>
+  <div class="roundbox">
+    <div id="roundLabel">Round 1</div>
+    <div id="phaseLabel">Your move</div>
+  </div>
+</header>
+
+<div id="turnOrder"><span class="label">TURN ORDER ▸</span><span id="chips" style="display:contents"></span></div>
+
+<main>
+  <div id="boardWrap">
+    <canvas id="board" width="768" height="576"></canvas>
+    <div id="banner"><div>
+      <div class="big" id="bannerBig">VICTORY</div>
+      <div class="sub" id="bannerSub"></div>
+      <button class="primary" id="againBtn">Play again</button>
+    </div></div>
+  </div>
+
+  <aside>
+    <section class="card" id="unitCard">
+      <h2>SELECTED UNIT</h2>
+      <div><span class="name" id="uName">—</span> <span class="cls" id="uClass"></span></div>
+      <div class="hpbar"><div class="fill" id="uHpFill" style="width:100%"></div></div>
+      <div class="hptext" id="uHpText"></div>
+      <div class="stats">
+        <div><b id="uAtk">–</b><span>ATTACK</span></div>
+        <div><b id="uDef">–</b><span>DEFENSE</span></div>
+        <div><b id="uMov">–</b><span>MOVE</span></div>
+        <div><b id="uRng">–</b><span>RANGE</span></div>
+      </div>
+      <div class="legend">
+        <span><span class="sw" style="background:rgba(80,160,255,.75)"></span>move range</span>
+        <span><span class="sw" style="background:rgba(255,80,60,.75)"></span>attack range</span>
+        <span><span class="sw" style="background:#3f7a3a"></span>forest +2 def</span>
+        <span><span class="sw" style="background:#8a7a68"></span>peak +3 def</span>
+        <span><span class="sw" style="background:#b08a4f"></span>fort heals</span>
+      </div>
+    </section>
+
+    <section class="card" id="forecast">
+      <h2>COMBAT FORECAST — click target again to strike</h2>
+      <div class="vs"><span id="fAtk"></span><span class="dmg" id="fDmg"></span><span id="fDef"></span></div>
+      <div class="note" id="fNote"></div>
+    </section>
+
+    <div class="btnrow">
+      <button class="primary" id="waitBtn">Wait (Space)</button>
+      <button id="undoBtn">Undo move (Esc)</button>
+      <button id="restartBtn">Restart</button>
+      <button id="soundBtn">Sound: on</button>
+    </div>
+
+    <section class="card">
+      <h2>BATTLE LOG</h2>
+      <div id="log"></div>
+    </section>
+
+    <section class="card help">
+      <b>How to play:</b> units act in turn order (fastest first). On your unit's turn,
+      click a <b>blue tile</b> to move, then click a <b>red-marked enemy</b> to attack —
+      or attack first and stay put. Archers strike at range 2–3, the cleric heals allies,
+      forests and peaks blunt incoming blows, and the fort mends whoever holds it.
+      Rout the Ashen Host and slay <b>Warlord Varg</b> to win; lose all five banners and the ford falls.
+      Keys: <b>arrows/WASD</b> cursor, <b>Enter</b> confirm, <b>Space</b> wait, <b>Esc</b> undo.
+    </section>
+  </aside>
+</main>
+
+<script src="src/art.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
